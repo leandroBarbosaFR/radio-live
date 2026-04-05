@@ -1,5 +1,6 @@
 "use client";
 
+import { upload } from "@vercel/blob/client";
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { slugify } from "@/lib/utils";
@@ -37,13 +38,13 @@ export function UploadForm() {
   }
 
   async function uploadFile(file: File, folder: string): Promise<string> {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("folder", folder);
-    const res = await fetch("/api/upload", { method: "POST", body: form });
-    if (!res.ok) throw new Error(`Failed to upload ${folder}`);
-    const { url } = await res.json();
-    return url as string;
+    const ext = file.name.split(".").pop() ?? "bin";
+    const pathname = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const blob = await upload(pathname, file, {
+      access: "public",
+      handleUploadUrl: "/api/upload",
+    });
+    return blob.url;
   }
 
   async function handleSubmit(e: React.FormEvent) {

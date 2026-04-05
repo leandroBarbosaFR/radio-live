@@ -1,25 +1,31 @@
-import { put } from "@vercel/blob";
+import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function POST(req: NextRequest): Promise<NextResponse> {
+  const body = (await req.json()) as HandleUploadBody;
+
+  try {
+    const jsonResponse = await handleUpload({
+      body,
+      request: req,
+      onBeforeGenerateToken: async () => {
+        const { userId } = await auth();
+        if (!userId) throw new Error("Unauthorized");
+        return {
+          allowedContentTypes: ["audio/*", "image/*"],
+          maximumSizeInBytes: 500 * 1024 * 1024, // 500 MB
+        };
+      },
+      onUploadCompleted: async () => {
+        // no-op — track metadata is saved separately via /api/tracks
+      },
+    });
+    return NextResponse.json(jsonResponse);
+  } catch (error) {
+    return NextResponse.json(
+      { error: (error as Error).message },
+      { status: 400 }
+    );
   }
-
-  const formData = await req.formData();
-  const file = formData.get("file") as File | null;
-  const folder = (formData.get("folder") as string | null) ?? "uploads";
-
-  if (!file || file.size === 0) {
-    return NextResponse.json({ error: "No file provided" }, { status: 400 });
-  }
-
-  const ext = file.name.split(".").pop() ?? "bin";
-  const filename = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-
-  const blob = await put(filename, file, { access: "public" });
-
-  return NextResponse.json({ url: blob.url });
 }
